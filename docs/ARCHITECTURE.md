@@ -351,8 +351,9 @@ sensitive data when rendering or serializing them.
 The trusted composition layer must supply the exact
 `InteractionSource.TRUSTED_LOCAL_USER` enum member and derive its own
 interaction ID (up to 128 characters). The enum is an in-process contract
-and carries no authentication by itself. There is currently no exact-memory console, API, chat,
-voice, handheld, LooLoo, or dashboard integration. Project-note approvals use
+and carries no authentication by itself. The standalone exact-memory console
+is its only integration. There is no API, chat, voice, handheld, LooLoo, or
+dashboard integration. Project-note approvals use
 a separate engine and adapter and cannot be exchanged with exact-memory
 approvals.
 
@@ -441,11 +442,93 @@ retries or reinstatement. A review can go stale at any time. Snapshot
 comparison cannot detect an intervening change that restores all five
 reviewed fields to identical values (ABA).
 
-The repository and adapter have no production wiring. A future trusted local
-console must derive interaction identity, display the normalized key and exact
-old and new values for review, and present conflicts or uncertain commits
-without automatically resubmitting the approval. Existing chat, voice, and
-project-note console behavior continues independently.
+The repository and adapter have no running-service wiring. The standalone
+terminal workflow below derives its own interaction identity. Existing chat,
+voice, and project-note console behavior continues independently.
+
+### Trusted local exact-memory console
+
+Use an interactive terminal from the repository root. These modes are mutually
+exclusive:
+
+```bash
+.venv/bin/python -m tools.local_exact_memory_console
+.venv/bin/python -m tools.local_exact_memory_console --review-db
+.venv/bin/python -m tools.local_exact_memory_console --persist
+```
+
+- Default is a synthetic dry run. `synthetic device` and `synthetic empty`
+  are fixed existing fixtures. Other keys are absent. This mode constructs
+  no database factory and approves only in the in-memory engine. Approval
+  never changes the fixtures.
+- `--review-db` shows actual database records using the repository's
+  read-only lookup. It consumes approval in memory with persistence disabled.
+- `--persist` uses the approved persistence adapter for the entire lifecycle.
+  Only a matching explicit approval can start a write transaction.
+
+Type `create`, `update`, or `delete`, then enter the key on its own line.
+CREATE and UPDATE prompt separately for the proposed value. The console
+displays the normalized key, exact reviewed and proposed values, record ID,
+nullable timestamps, and time remaining. `review` redisplays the same snapshot
+without another lookup or TTL extension. `status` checks engine expiration.
+One proposal can be outstanding. Confirm with
+`approve exact memory <proposal_id>` or `cancel exact memory <proposal_id>`.
+`help` lists commands and `exit` closes the session. Exiting cancels any
+outstanding proposal. A rejection during guided input, a failed review
+display, or a new guided request while a proposal is pending ends the session
+so queued input cannot be interpreted as a confirmation.
+
+The console requires TTY input and output. It disables canonical input and echo,
+reads bounded UTF-8 lines, and drains overlong lines instead of accepting
+truncated text. LF, CR, and CRLF each end one logical line. CR completes the
+line immediately, and the next read skips one adjacent LF, even if it arrives
+in a later write. Adjacent CR and LF bytes are indistinguishable from CRLF.
+Use repeated LF, repeated CR, or repeated CRLF to enter a deliberate blank line.
+Ctrl-D closes the session, and Ctrl-C interrupts it. Other controls, including
+backspace, are rejected rather than used for editing. Terminal settings are
+restored and queued input is flushed
+on exit. Review fields use reversible ASCII JSON quoting with colons escaped
+so wrapping cannot manufacture the `Console:` status prefix. The display
+distinguishes an absent value, an empty string, and a NULL timestamp.
+Hidden input and TTY detection do not authenticate a person or prevent terminal
+recording. Review output and terminal scrollback can contain private values.
+
+Database modes use the fixed Thor Unix socket directory `/var/run/postgresql`,
+port 5432, database `jarvis`, and expected OID 16391. The PostgreSQL role is the
+effective UID's account name from the OS account database. The factory expects
+the established local peer rule. It rejects inherited `PG*` and `JARVIS_DB*`
+variables and supplies explicit libpq connection parameters. A fresh,
+empty mode-0600 password file overrides the default password file and is
+unlinked after connection acquisition. With libpq 16 or newer,
+`require_auth=none` rejects authentication challenges. It cannot distinguish
+a peer rule from another challenge-free rule. The CLI provides no target
+overrides. A trusted laboratory harness can construct a separate immutable
+configuration in Python.
+
+The factory verifies socket, port, database, and role metadata and checks the
+server-reported database name and OID, current and session roles, port, Unix
+socket transport, timezone, and read-only startup state with an ordinary read
+query.
+It rolls that verification transaction back before handing an idle,
+non-autocommit connection to the repository. Startup is read-only. Only the
+repository's approved write path selects a read-write transaction. Identity
+checks catch configuration drift, but a database OID is not cryptographic
+server authentication. Socket-directory trust and peer authentication are
+operator responsibilities. The PostgreSQL role can bypass the console through
+direct database access granted to it.
+
+A conflict requires a fresh proposal and explicit approval. On an uncertain
+commit, unexpected result, or interruption during persistence, the console
+warns that the operation may have committed and ends the session. The
+operator must independently check current state and history before another
+operation. There is no automatic retry. Snapshot comparison has the ABA
+limitation above, and DELETE retains its old value in audit history.
+
+This tool is separate from the project-note console and has no HTTP, voice,
+handheld, or dashboard exposure. The guarded tests use fake database
+connections. Live validation is reserved for operator-controlled isolated
+PostgreSQL with synthetic records, its own private Unix socket and data
+directory, TCP disabled, and a separately constructed laboratory factory.
 
 #### Planned isolated PostgreSQL verification
 
