@@ -343,8 +343,8 @@ administrative process must handle such records separately.
 A trusted caller supplies the lookup `(normalized_key) -> ExactMemoryRecordSnapshot | None`.
 `None` means absent. The engine validates inputs before lookup, checks returned
 keys for exact equality, and rejects lookup failures with fixed error codes.
-It runs the lookup outside its state lock and has no production lookup adapter
-or database dependency. Generic representations omit keys, values, snapshots,
+It runs the lookup outside its state lock and has no database dependency.
+Generic representations omit keys, values, snapshots,
 and interaction IDs. Trusted reviewers still need to handle these fields as
 sensitive data when rendering or serializing them.
 
@@ -360,7 +360,7 @@ Each engine defaults to 64 slots across published proposals and in-flight
 lookups, with one slot per interaction. The engine reserves a slot before
 lookup, releases it on failure, and starts the 120-second TTL on publication
 of the validated review. A hung lookup can occupy its slot until it returns
-or is interrupted. A future lookup adapter must bound its own execution time.
+or is interrupted. The lookup adapter is responsible for its own timeouts.
 The clock dependency must be a prompt monotonic source. Approval and
 cancellation require a full match of `approve exact memory <id>` or
 `cancel exact memory <id>`, using the same interaction and a lowercase
@@ -368,15 +368,98 @@ cancellation require a full match of `approve exact memory <id>` or
 deadline, and leaves no terminal history. Expiration is cleaned lazily and
 through `cleanup_expired()`.
 
-Approval returns review data and performs no durable write. An approved
-proposal object alone carries no write authority. The snapshot can become
-stale at any time. A future persistence adapter must consume genuine approval
-directly from its trusted engine and use transactional compare-and-swap or an
-equivalent stale-record check. It must handle create-only conflicts, verify
-the existing row identity and reviewed value, and record accurate
-`memory_history` atomically with the mutation. It must also distinguish
-failure from uncertain commit outcomes and avoid automatic retries of consumed
-approvals.
+The engine returns review data on approval. An approved proposal object alone
+carries no write authority. The snapshot can become stale at any time.
+
+### Transactional approved exact-memory persistence
+
+`ExactMemoryRepository(connection_factory)` provides a read-only
+`lookup(normalized_key)` and a private mutation primitive for the trusted
+adapter. The factory must open a new, dedicated, idle psycopg2 connection with
+autocommit disabled and an ordinary tuple cursor. It must set a bounded
+`connect_timeout` at connection time (5 seconds recommended) and clean up if
+acquisition fails. Ownership transfers to the repository when the factory
+returns. The repository rejects closed, busy, or autocommit connections
+before memory SQL. The factory must never hand over a shared connection.
+
+Lookup runs in a read-only `READ COMMITTED` transaction. It queries the exact
+normalized key in `public.memories`, validates the returned ID, key, value
+and both timestamps, and preserves whitespace and NULLs. Database timestamps
+must be naive `datetime` values or NULL, matching the existing schema. A read
+returns `None` only after a successful absence check. Invalid inputs or
+lookup failures return fixed error codes to the approval engine as exceptions.
+The repository ends the read transaction with rollback and closes its cursor
+and connection explicitly.
+
+`ApprovedExactMemoryPersistence(repository, *, clock, max_pending)` builds
+its own approval engine from that repository's lookup. Its public lifecycle
+methods are `propose`, `cancel`, `cleanup_expired`, and
+`approve_and_persist(interaction_id=..., source=..., command=...)`. The last
+method consumes live approval using the exact-memory grammar before acquiring
+a write connection. A proposal object is review data. The adapter exposes no
+write method accepting that object. Privileged in-process Python code and
+direct database access are outside this authorization boundary. The policy
+assumes a trusted factory that routes to the same database on every call.
+
+The write transaction uses `READ COMMITTED` and transaction-local
+`synchronous_commit=on`. It follows this sequence:
+
+1. `CREATE` uses a create-only insert with `ON CONFLICT DO NOTHING`. An
+   existing key yields `conflict`. One affected row and a valid returned ID
+   are required.
+2. `UPDATE` and `DELETE` use `SELECT … FOR UPDATE` and compare all five
+   reviewed fields under the lock. A missing row or a difference in any
+   reviewed field yields `conflict`. A matching row is changed by its
+   reviewed ID and key, and exactly one matching ID must be returned.
+   Update preserves `created_at` and sets `updated_at` with
+   `clock_timestamp()`, cast to the existing timestamp type in the
+   connection's session timezone.
+3. Every verified mutation inserts exactly one `memory_history` row on the
+   same connection before the explicit commit. The action is `remember`,
+   `update`, or `forget`. The audit keeps the exact approved and reviewed
+   values, including empty strings, and timestamps the event in the session
+   timezone. A history failure rolls back the mutation. DELETE removes the
+   active row. Its old value remains in history.
+
+Both modes set transaction-local `lock_timeout=2s`, `statement_timeout=5s`,
+and `idle_in_transaction_session_timeout=10s`. These settings bound specific
+server waits, while an absolute end-to-end network deadline is outside their
+scope. The repository attempts rollback on unfinished transactions and
+explicitly closes acquired resources, including after an interruption.
+Cleanup errors are suppressed without exposing driver details. A read with
+failed cleanup reports a lookup failure. Write cleanup preserves the
+transaction outcome, including a confirmed commit.
+
+The immutable result reports `persisted` only after an acknowledged commit,
+with a positive row ID. `unauthorized` opens no write connection.
+`persistence_failed` covers pre-commit failures and definitive server
+integrity, serialization, or deadlock rejections of commit. An ambiguous
+commit failure reports `commit_uncertain`, and a later rollback attempt
+cannot resolve it. The
+adapter performs at most one write attempt per consumed approval, with no
+retries or reinstatement. A review can go stale at any time. Snapshot
+comparison cannot detect an intervening change that restores all five
+reviewed fields to identical values (ABA).
+
+The repository and adapter have no production wiring. A future trusted local
+console must derive interaction identity, display the normalized key and exact
+old and new values for review, and present conflicts or uncertain commits
+without automatically resubmitting the approval. Existing chat, voice, and
+project-note console behavior continues independently.
+
+#### Planned isolated PostgreSQL verification
+
+Use an operator-controlled disposable PostgreSQL instance with its own data
+directory, a private Unix socket, TCP disabled, and synthetic data only.
+Verify committed CREATE, UPDATE, and DELETE with their history records,
+including NULL timestamps and empty old values. Exercise two competing
+CREATE approvals, a stale UPDATE after another transaction commits, and an
+identity conflict after deleting and recreating a row. Force a history insert
+failure to verify atomic rollback, hold a row lock to measure the configured
+wait bound, replay consumed approval, and confirm connections are released
+after each outcome. Guarded mock tests cover the client-side contract. The
+disposable instance is needed to validate PostgreSQL locking, rollback, and
+durability behavior.
 
 ### PostgreSQL protection in tests
 
