@@ -256,3 +256,56 @@ Next mission: Transactional Approved Exact-Memory Persistence v1. Design bounded
 Development ownership: operator and Bud/authorized Codex implement; other AI collaborators review only.
 
 This checkpoint update is documentation only. No production service restart is required.
+
+
+## Milestone 4 — Transactional Approved Exact-Memory Persistence v1 (afternoon, Steps 172–180)
+
+Status: independently accepted, committed, pushed and fast-forward merged. Standalone modules only; no production wiring or restart.
+
+- Starting main: `290b9376de78e9aa50f6b870003af4eb1954d5e2`.
+- Implementation and verified merged main before this documentation update: `87e542bb93f2403324dac16deed42aaaad200bb3`.
+- Feature branch: `feature/brain-v2-transactional-exact-memory`.
+- Five files, 1,101 insertions and 12 deletions: core/exact_memory_repository.py (282 added), core/approved_exact_memory_persistence.py (63 added), tests/test_exact_memory_repository.py (393 added), tests/test_approved_exact_memory_persistence.py (268 added), docs/ARCHITECTURE.md (95 added, 12 removed). Only these files staged; unrelated artifacts preserved.
+
+### Architecture
+
+Read-only production schema audit confirmed PostgreSQL 16.15, unique memory key, integer primary keys, nullable timezone-naive timestamps, no custom triggers or RLS on the two relevant tables, and synchronous commit enabled. The legacy writers use upserts and separately retrieve previous values; the new path deliberately does not reuse them.
+
+ExactMemoryRepository requires an injected trusted factory returning a dedicated idle transactional psycopg2 connection, with bounded connection establishment (5 seconds recommended). No implicit production connection. The adapter owns an ExactMemoryApprovalEngine bound to the same repository lookup; public lifecycle methods are propose, cancel, cleanup_expired, approve_and_persist. Approval is consumed before write connection acquisition; no automatic retry or reinstatement. Private repository mutation is a trusted implementation primitive, not an independent authorization interface.
+
+Lookup is READ ONLY, validates row shape, ID, exact key, value and naive or NULL timestamps, and distinguishes absence from failure and empty strings. Writes use READ COMMITTED, transaction-local synchronous_commit=on, lock_timeout=2s, statement_timeout=5s, idle_in_transaction_session_timeout=10s. CREATE uses ON CONFLICT DO NOTHING; UPDATE and DELETE lock the row and compare all five reviewed fields before mutation by ID and key. Verified mutation and exactly one history row share the transaction. Existing action names remember/update/forget, exact whitespace, empty strings and NULL distinctions are preserved. Explicit commit, rollback and cursor/connection cleanup; fixed immutable results: persisted, unauthorized, conflict, persistence_failed, commit_uncertain. Definitive integrity/serialization/deadlock commit errors distinguished from ambiguous exceptions; cleanup failures do not overwrite acknowledged commit status.
+
+### Protected tests and independent review
+
+Codex Extra High: guard self-test passed; initial new suite 132 passed, expanded new suite 135 passed, combined previous 564 plus new tests 699 passed, no reported failures/skips. All four outer runs zero blocked PostgreSQL attempts in every phase; two intentional guard child runs 14 probes (2 startup/session, 4 collection/import, 2 setup, 4 call, 2 teardown). Independent review of 345 implementation lines, 661 test lines and architecture diff found no blocking defect. No corrective application-code mission. Existing guard and production entrypoints unchanged.
+
+Independent Thor runs: guard self-test 1 passed in 3.94s, same expanded 699-case suite passed in 6.78s, zero unexpected PostgreSQL attempts in all five phases of both runs. 700 executions, not 700 distinct cases (guard overlaps). Compilation and whitespace checks passed.
+
+### Actual PostgreSQL integration (Step 178)
+
+Separate disposable PostgreSQL 16.15 server, PID 854172, private Unix socket, TCP disabled, peer auth, port 55432, synthetic database jarvis_exact_test, separate data directory /tmp/jarvis-pg.LOW3Cves/data, psycopg2 2.9.12. No production data copied. Two relevant tables, eleven columns, three constraints and three indexes recreated. fsync, synchronous_commit and full_page_writes enabled; data checksums disabled by initdb. Normal pytest guard remained intact; operator-controlled standalone harness explicitly verified database identity for each connection.
+
+- 178D-1: 13/13 checks, 34 acquired connections, no detected leaked sessions. Approved CREATE/UPDATE/DELETE, exact whitespace, NULL timestamps and empty old value, read-only SQL rejection (25006), no durable proposal writes, replay/wrong interaction/cancellation rejected. Final 1 memory / 4 history rows.
+- 178D-2: 11/11 checks, 48 acquired connections, no detected leaked sessions. Competing CREATE and UPDATE each produced one persisted and one conflict; both approvals consumed. Recreated record with identical value/timestamps but different ID rejected; missing reviewed row and stale DELETE rejected. Held row lock failed in 2.006 seconds, unchanged data/history, replay rejected. Final 5 memory / 6 history rows.
+- 178D-3: first eight of ten checks passed. Forced audit constraint failures after CREATE, UPDATE and DELETE preserved full table fingerprints and consumed approvals. Real deferred constraint trigger raised 23514 at commit, returned persistence_failed and rolled back both tables. Simulated lost acknowledgement via real successful commit followed by injected client exception returned commit_uncertain; exact record and one audit persisted, replay rejected.
+- Harness defect: final fixture inspection passed an empty parameter tuple to psycopg2 with a literal LIKE percent, causing IndexError. Initial run stopped, successful transactions not repeated. Corrective read-only psql verification (starts_with) completed checks 9 and 10 and final state inspection. All temporary fault fixtures removed, no remaining integration sessions, six memory and seven history rows, original three constraints. Exited Python process connection objects could not be retrospectively inspected. No application changes needed.
+- Total 34/34 planned integration checks completed across original and corrective runs. Acknowledgement loss was simulated, not physical network failure. Crash recovery not tested. Sequence gaps after rollback expected.
+
+### Shutdown and production integrity
+
+Step 178F: captured final lab evidence, stopped only disposable server; pg_ctl status confirmed no server running, PID file and socket absent. Stopped 47 MB laboratory retained temporarily at /tmp/jarvis-pg.LOW3Cves with private pointer ~/.jarvis-exact-memory-lab, final-verification.txt and postgresql.log. Synthetic evidence only; /tmp is not permanent storage. Lab final row fingerprints (ordered by ID): memories 6 / 4ec0533700ba285cf8aebd3e06124211; memory_history 7 / 570f65131c58d4ff09bb0a5307f76e0c.
+
+Production read-only before/after fingerprints (sorted row hashes) identical:
+- memories: 9 / cd7bd448465d6af3e9bcc1c7dbc82337
+- semantic_memories: 16 / dcd58d75e223d5e11350664bce135665
+- memory_history: 31 / cc3fe24ae51adc3e9ccd0e00ae5fd079
+
+Production PostgreSQL PID 2696, API PID 687225, AppArmor jarvis-api-entry (enforce), all six services active, health {"status":"ok"}. No restart, production memory mutation detected, migration or security configuration change. Running API remains at Milestone 2 implementation; new standalone code is on main but not exposed.
+
+### Next mission and limitations
+
+Next: Trusted Local Exact-Memory Console Integration v1. Design explicit local review and approval for CREATE/UPDATE/DELETE, stable trusted database factory with bounded connection setup, exact display of old/new values and normalized key, safe handling of conflict and uncertain commit without retry. Audit factory identity and credential configuration before any production wiring; no hard-coded fallback credential disclosure. Test using isolated synthetic storage first; separately authorize any live persistence test. Authenticated dashboard integration and semantic correction/deletion remain later milestones.
+
+Snapshot comparison cannot detect ABA if all five reviewed fields are restored identically; no revision migration. Trusted factory routing to same database and in-process authorization are contracts, not independent security boundaries. Server timeouts do not guarantee absolute network deadlines; cleanup errors may leave resources temporarily allocated. DELETE retains history and is not privacy erasure. Credential fallback cleanup, 27 established baseline failures, encrypted off-drive backup and runtime restore verification remain outstanding. Operator and Bud/authorized Codex implement; other AI collaborators review only.
+
+Documentation-only checkpoint update; no production restart required.
