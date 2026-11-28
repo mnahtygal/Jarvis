@@ -309,3 +309,53 @@ Next: Trusted Local Exact-Memory Console Integration v1. Design explicit local r
 Snapshot comparison cannot detect ABA if all five reviewed fields are restored identically; no revision migration. Trusted factory routing to same database and in-process authorization are contracts, not independent security boundaries. Server timeouts do not guarantee absolute network deadlines; cleanup errors may leave resources temporarily allocated. DELETE retains history and is not privacy erasure. Credential fallback cleanup, 27 established baseline failures, encrypted off-drive backup and runtime restore verification remain outstanding. Operator and Bud/authorized Codex implement; other AI collaborators review only.
 
 Documentation-only checkpoint update; no production restart required.
+
+
+## Milestone 5 — Trusted local exact-memory administration console (Steps 182–190)
+
+Accepted implementation: `d5892a799ccbc99afd5a66c026f4e25d408f751c`, feature/brain-v2-trusted-exact-memory-console, fast-forward merged and pushed to main. Parent 75b37ac7227f7e1016dc5675d4a72d177c063b9b. Exactly five authorized files, 1513 insertions, 7 deletions (514 application lines, 909 test lines, 90 documentation additions). Feature branch retained. Unrelated modified AppArmor launcher binary and untracked artifacts excluded; status inventory preserved, not a byte-level audit of unrelated files.
+
+### Implementation and operating contract
+
+- core/exact_memory_connection.py (167 lines): immutable explicit Unix socket configuration, fixed production target /var/run/postgresql:5432, database jarvis, OID 16391, role derived from effective UID, timezone America/Detroit. Reject inherited PG* and JARVIS_DB* variables. Temporary empty mode-0600 passfile, no fallback credentials, require_auth=none (libpq 17.9 verified; challenge-free authentication is not proof of peer), SSL/GSS encryption disabled for local socket, 5s connect timeout. Verify client and server identities, Unix transport, timezone and read-only startup; rollback verification and return idle non-autocommit connection. Statement/lock/idle transaction timeouts 5s/2s/10s.
+- tools/local_exact_memory_console.py (347 lines): default synthetic dry run; --review-db real lookup without persistence; --persist explicitly approved database writes. TTY input/output required; hidden bounded UTF-8 input, exact JSON-quoted review, separate guided key/value fields, one pending proposal, session-generated interaction ID, exact single-use confirmation, expiry and cancellation, terminal restoration. Conflicts require new review; uncertain commits warn, terminate and never retry automatically.
+- CRLF defect independently reproduced after initial 850 passing tests: LF after CR was read as next field. Corrected with session-local optional-LF suppression, immediate CR completion, no timing/lookahead. Adjacent CR+LF is inherently indistinguishable from CRLF; repeated LF, CR or CRLF represent intentional blank lines. Source and documentation reviewed independently.
+- tests/test_exact_memory_connection.py (249 lines), tests/test_local_exact_memory_console.py (660 lines), docs/ARCHITECTURE.md (97 changed lines).
+
+### Test evidence
+
+Initial 850 protected cases independently passed. Corrective mission added 20 cases; Codex reported 870 passing, including 79 console cases and 4 real PTY cases. Independent corrected suite passed twice (7.11s and 7.01s), standalone guard passed twice (3.95s and 3.88s), zero unexpected PostgreSQL attempts in all five phases of both runs. Compilation and whitespace passed. Five accepted SHA-256 implementation hashes captured and verified through merge.
+
+Console milestone recorded 118 passing integration checks, including repeated safety/baseline and recovery checks, not 118 distinct behaviors:
+- 188B: 14/14 real passwordless factory checks, nine acquired connections, no residual sessions or passfiles; SQLSTATE 25006 enforced read-only startup.
+- 188C: 13/13 required real terminal checks; separate CRLF diagnostic failed safely; corrective implementation and independent 188C-V2 passed 8/8 live terminal checks twice (counted once).
+- 188D: 14/14 actual database review checks, memory/history fingerprints and sequences unchanged.
+- 188E: 18/18 actual interactive approved CREATE/UPDATE/DELETE lifecycle, three audit events, original memory fingerprint restored, replay and cancelled DELETE rejected.
+- 188F: 14/14 functional checks, stale competing CREATE rejected, successful commit followed by injected client acknowledgment error correctly reported uncertain; no retry, exactly one committed row and audit event. Harness incorrectly asserted 13 checks, stopped before production status; 188F-R read-only recovery passed 11/11, no replay.
+- 188G-1: restricted laboratory role configured via mapped peer authentication, no password, no elevated attributes, seven required grants; history SELECT/UPDATE/DELETE and schema CREATE denied. Only lab configuration reloaded.
+- 188G-2: 11 passing ordinary-role connection/permission/identity checks; harness incorrectly expected connection_failed instead of environment_override_rejected. Stopped before CRUD. 188G-2R: 15 passing continuation checks, inherited PGHOST and JARVIS_DB_HOST rejected, genuine adapter/repository/factory CRUD under ordinary role, exact three audit events, replay rejected. Direct adapter test, not a second ordinary-role terminal end-to-end test.
+
+### Laboratory evidence and production integrity (188H)
+
+Second private disposable PostgreSQL cluster /tmp/jarvis-console-pg.noEYtmJg, port 55433, database jarvis_console_test, OID 16384, PID 877149; private Unix socket, TCP disabled, peer auth, synthetic simplified schema. Final memories 4 / 40fc4b6c4365da7e2d1415ee2d4288a6; history 8 / a73fa79162b8811ff86a9f4d28274d79; sequences 7 and 8 respectively. Graceful shutdown confirmed, cluster state shut down. Both disposable clusters stopped. Preserved 47 MB second lab, evidence mode 0600 at /tmp/jarvis-console-pg.noEYtmJg/final-verification.txt, SHA-256 26c3165d73d3dae4c6a09f7b876ecf67ebf3d76e7f95eacce84f7cb6dcef830f. Temporary storage is not a durable backup.
+
+Actual fixed Thor factory authenticated ordinary production role successfully in read-only mode. Initial audit harness used incorrect singular semantic_memory table and different fingerprint serialization/separator. Read-only reconciliation 188H-R1 confirmed all three original fingerprints with the same algorithm; no production values displayed. Established production fingerprint SQL (substitute only verified table identifiers):
+
+```sql
+SELECT count(*),
+       md5(string_agg(md5(to_jsonb(t)::text), ','
+                      ORDER BY md5(to_jsonb(t)::text)))
+FROM public.memories t;
+```
+
+- memories: 9 / cd7bd448465d6af3e9bcc1c7dbc82337
+- semantic_memories: 16 / dcd58d75e223d5e11350664bce135665
+- memory_history: 31 / cc3fe24ae51adc3e9ccd0e00ae5fd079
+
+All 56 records across these three tables matched prior fingerprints. This is a before/after state check, not proof of absence of transient intervening writes. Production PostgreSQL PID 2696, API PID 687225, AppArmor jarvis-api-entry (enforce), PostgreSQL, API, llama, vision, nginx and tailscaled active; health {"status":"ok"}. No production persistence test, service restart or authentication modification in console milestone. Running API remains at earlier explicit authorization implementation; standalone console code merged but no new running-service wiring.
+
+### Resume point and deferred work
+
+Main accepted at d5892a7 before this documentation-only checkpoint. No unresolved application defect identified in completed tests. Do not repeat committed laboratory transactions or restart stopped labs without a new explicit mission. Remaining limitations: OS/TTY trust is not person authentication; terminal scrollback may contain private values; DB role can bypass console directly; OID is not cryptographic identity; peer configuration is operator responsibility; snapshot ABA; DELETE retains audit values; no real network failure/crash-recovery experiment; simplified laboratory schema and mapped role differ from production. No HTTP/voice/handheld/dashboard integration. Future work: authenticated dashboard design and CSRF, semantic memory correction/deletion and atomicity, revision tracking, credential fallback cleanup, existing baseline failures, encrypted off-drive backup and runtime restore verification. Prioritize a fresh read-only development baseline before selecting next mission. Only operator and Bud/authorized Codex modify code; Gio, Snappy and Abe/Muse review only.
+
+End of Saturday November 28 development checkpoint. Documentation-only update; no deployment or production restart required.
