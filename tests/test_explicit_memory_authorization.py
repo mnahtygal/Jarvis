@@ -16,7 +16,7 @@ def effects(monkeypatch):
     effects = Mock()
     monkeypatch.setattr(memory, "get_connection", effects.exact_connection)
     monkeypatch.setattr(semantic_memory, "get_connection", effects.semantic_connection)
-    monkeypatch.setattr(router, "recall", effects.recall)
+    monkeypatch.setattr(router, "resolve_memory_recall", effects.recall)
     monkeypatch.setattr(MemoryApprovalEngine, "propose", effects.propose)
     monkeypatch.setattr(MemoryApprovalEngine, "approve", effects.approve)
     monkeypatch.setattr(approved_memory_persistence, "add_semantic_memory", effects.approved_write)

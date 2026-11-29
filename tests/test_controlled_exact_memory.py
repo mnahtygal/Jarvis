@@ -2,7 +2,7 @@ from unittest.mock import Mock
 
 import pytest
 
-from core import approved_memory_persistence, memory, orchestrator, semantic_memory
+from core import approved_memory_persistence, memory, memory_recall_service, orchestrator, semantic_memory
 from core.brain_status_v2 import get_brain_v2_status, get_brain_v2_status_response
 from core.memory_approval import MemoryApprovalEngine
 from core.memory_decision import MemoryType
@@ -17,6 +17,7 @@ RETENTION_NOTE = "Memory status: This turn did not save or update long-term memo
 def storage(monkeypatch):
     storage = Mock()
     monkeypatch.setattr(memory, "get_connection", storage.connect)
+    monkeypatch.setattr(memory_recall_service, "get_connection", storage.connect)
     monkeypatch.setattr(semantic_memory, "add_semantic_memory", storage.semantic_write)
     monkeypatch.setattr(approved_memory_persistence, "add_semantic_memory", storage.approved_write)
     monkeypatch.setattr(MemoryApprovalEngine, "propose", storage.propose)
@@ -76,7 +77,7 @@ def test_preference_cannot_overwrite_saved_database_preference(monkeypatch, stor
     cursor = Mock()
     cursor_manager.__enter__ = Mock(return_value=cursor)
     cursor_manager.__exit__ = Mock(return_value=False)
-    cursor.fetchone.return_value = {"memory_value": "PostgreSQL"}
+    cursor.fetchall.return_value = [{"memory_key": "my preferred database", "memory_value": "PostgreSQL"}]
 
     assert orchestrator.process_request("I prefer Python.").response == (
         f"Thanks for sharing.\n\n{RETENTION_NOTE}"
@@ -88,7 +89,11 @@ def test_preference_cannot_overwrite_saved_database_preference(monkeypatch, stor
     cursor.execute.assert_called_once()
     sql, params = cursor.execute.call_args.args
     assert sql.strip().startswith("SELECT")
-    assert params == ("my preferred database",)
+    assert set(params[0]) == {
+        "my preferred database", "my favorite database", "preferred database", "favorite database",
+        "preferred_database", "favorite_database",
+    }
+    assert len(params) == 1 and len(params[0]) == 6
 
 
 @pytest.mark.parametrize(("answer", "retained"), [

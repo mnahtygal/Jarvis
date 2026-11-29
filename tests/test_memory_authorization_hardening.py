@@ -29,7 +29,7 @@ def effects(monkeypatch):
     for module, name in (
         (memory, "get_connection"),
         (semantic_memory, "get_connection"),
-        (router, "recall"),
+        (router, "resolve_memory_recall"),
         (router, "get_semantic_search_response"),
         (llm_skill, "ask_local_llm"),
         (approved_memory_persistence.ApprovedMemoryPersistence, "approve_and_persist"),

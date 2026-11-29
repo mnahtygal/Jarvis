@@ -8,6 +8,7 @@ import time
 
 from core.developer_bridge import DeveloperRequest, classify_developer_request
 from core.memory_authorization_policy import is_memory_change_command
+from core.memory_recall_policy import recognize_memory_recall
 from core.router import normalize_text_for_routing
 
 
@@ -61,16 +62,6 @@ def _policy_for(intent: RequestIntent) -> ContextPolicy:
         ),
     }
     return policies[intent]
-
-
-def _is_exact_memory_recall(text: str) -> bool:
-    return (
-        ("database" in text and ("prefer" in text or "preferred" in text))
-        or "what is my wife s name" in text
-        or "where do i work" in text
-        or "what is my favorite ship" in text
-        or "what is my favorite cruise ship" in text
-    )
 
 
 def _is_semantic_memory_recall(text: str) -> bool:
@@ -150,7 +141,7 @@ def classify_request(command: str) -> RequestClassification:
     elif memory_change:
         intent = RequestIntent.MEMORY_WRITE
         policy = _policy_for(intent)
-    elif _is_exact_memory_recall(text):
+    elif recognize_memory_recall(command) is not None:
         intent = RequestIntent.MEMORY_RECALL
         policy = ContextPolicy(True, False, False, False, "memory recall request")
     elif _is_semantic_memory_recall(text):

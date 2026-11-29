@@ -1,4 +1,4 @@
-from core import context, orchestrator, router
+from core import context, memory_recall_service, orchestrator, router
 from core.brain_request_context import get_active_request_context
 from core.request_classifier import RequestIntent
 
@@ -106,17 +106,17 @@ def test_policy_is_reset_after_success_and_failure(monkeypatch):
 
 
 def test_high_level_regression_requests_preserve_router_responses(monkeypatch):
-    monkeypatch.setattr(router, "recall", lambda key: "saved-value")
+    monkeypatch.setattr(memory_recall_service, "_read_keys", lambda keys: {keys[0]: "saved-value"})
     monkeypatch.setattr(router, "get_llm_response", lambda command: "mocked llm response")
     monkeypatch.setattr(router, "get_brain_status_response", lambda: "mocked brain status")
 
     assert (
         orchestrator.process_request("what is my wife's name").response
-        == "Based on your saved memory, your wife's name is saved-value, Marty."
+        == "Your wife's name is saved-value."
     )
     assert (
         orchestrator.process_request("what database do I prefer").response
-        == "Based on your saved memory, your preferred database is saved-value, Marty."
+        == "Your preferred database is saved-value."
     )
     assert orchestrator.process_request("what is PostgreSQL").response == "mocked llm response"
     assert (

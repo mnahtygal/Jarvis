@@ -7,7 +7,6 @@ by all non-developer requests.
 from __future__ import annotations
 
 import logging
-import re
 import time
 from contextlib import suppress
 from dataclasses import asdict, dataclass, field
@@ -46,6 +45,7 @@ from core.memory_persistence import (
     MemoryPersistenceResult,
     memory_capture_result,
 )
+from core.memory_recall_service import SavedMemoryResponse, contains_executable_approval_language
 from core.planner import PlanResult, analyze_plan
 from core.plan_validator import PlanValidationResult, validate_plan
 from core.request_classifier import ContextPolicy, RequestIntent, classify_request
@@ -109,21 +109,13 @@ class BrainResult:
     metadata: dict[str, Any] = field(default_factory=dict, repr=False)
 
 
-_EXECUTABLE_APPROVAL_LANGUAGE = re.compile(
-    r"(?:reply(?:\s+exactly)?\s+['\"]?approve|"
-    r"request(?:ing)?\s+(?:explicit\s+)?approval|"
-    r"approval\s+to\s+(?:proceed|continue|implement|execute|make)|"
-    r"would\s+you\s+like\s+me\s+to\s+continue)",
-    re.I,
-)
-
 _RETENTION_NOTE = "Memory status: This turn did not save or update long-term memory."
 
 
 def _enforce_conversational_approval_truthfulness(response: str) -> str:
     """Make conversational approval language explicitly non-authorizing."""
 
-    if not isinstance(response, str) or _EXECUTABLE_APPROVAL_LANGUAGE.search(response) is None:
+    if not isinstance(response, str) or not contains_executable_approval_language(response):
         return response
     return PLANNING_ONLY_NOTICE
 
@@ -195,9 +187,11 @@ def process_request(command: str) -> BrainResult:
             response = developer_result.response
         else:
             response = route(normalized_command)
-            if get_actual_route() == "llm_fallback" and isinstance(response, str):
+            route_label = get_actual_route()
+            if route_label == "llm_fallback" and isinstance(response, str):
                 response, memory_claim_corrected = remove_unsupported_memory_claims(response)
-            response = _enforce_conversational_approval_truthfulness(response)
+            if not (route_label == "exact_memory" and isinstance(response, SavedMemoryResponse)):
+                response = _enforce_conversational_approval_truthfulness(response)
             if memory_claim_corrected:
                 response = f"{response}\n\n{MEMORY_CORRECTION}" if response else MEMORY_CORRECTION
         actual_route = get_actual_route()

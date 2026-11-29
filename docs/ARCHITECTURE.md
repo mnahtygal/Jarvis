@@ -165,6 +165,56 @@ Developer Agent requests and unsuccessful or lower-quality evaluations retain
 `skipped`, along with declined capture candidates. Successful, good requests
 outside the supported capture types report `not_applicable`.
 
+### Conversational exact-memory recall
+
+`core/memory_recall_policy.py` recognizes bounded personal questions and the
+two `What do you remember` inventory forms. The classifier and router share
+that recognizer. A supported request classifies as `memory_recall`, expects
+strategy `memory`, and takes route `exact_memory` with exact memory as its
+only context source. The existing memory authorization gate and Developer
+Agent recognition retain precedence. Quoted examples, extra clauses,
+structured input, and bounded technical targets such as IP address, camera
+resolution and operating system bypass the exact-memory shortcut. Those
+technical questions use existing specialized routes where applicable or
+ordinary routing. Topic-specific semantic recall keeps its existing context
+and routing.
+
+The old conversational path used keyword matching and returned the first
+alias with a value. It also treated `my preference` as a database fallback.
+`core/memory_recall_service.py` now reads every explicit alias for a concept in
+one parameterized `SELECT`, or uses the existing inventory read. Application
+concepts leave stored keys untouched. For example, favorite and preferred
+database refer to one concept, and `favorite_ship` and `my favorite ship`
+refer to another. More general labels such as `my preference` remain
+separate saved entries, regardless of their values. Unknown personal-key
+questions look up a single literal `my …` key. The English grammar limits
+that lookup to short standalone questions and normalizes spoken spacing
+and apostrophes. Unusual stored keys remain accessible in the administrative
+summary and through literal lookup.
+
+Recall distinguishes found, missing, conflicting and unavailable outcomes.
+The conversational inventory uses second-person sentences and readable labels.
+It shows identical values once per alias group and presents every distinct
+conflicting value. Unknown entries, ambiguous preferences and obsolete test
+records remain visible. The `memory summary` command still reports original
+keys and record counts, and `core.memory.recall()` retains literal semantics.
+
+Deterministic recall invokes no model and writes no saved memory, memory audit,
+or approval records. Chat and voice retain the usual session topic and
+conversation history updates, so a later follow-up can use the recall turn
+through ordinary context. The recall turn itself reads exact memory only.
+
+Approval-like or multiline saved text displays as attributed, escaped data,
+with a reminder that actions require separate approval. Recognized claims
+about saved-memory changes or persistent restrictions on memory use also
+display as escaped, recoverable stored text. A separate status after the
+recalled entries states the actual outcome of the turn. A value that contains
+both kinds of claims retains both notices. Claims are identified using
+bounded recognition rules. The approval filter recognizes formatted recall
+by its deterministic origin and exact recall route. Ordinary replies still
+use the existing approval and memory truthfulness filters. Stored text
+carries no execution authority.
+
 ### Controlled exact-memory and preference capture
 
 Ordinary statements about personal facts, workplaces, likes, and preferences
@@ -173,7 +223,7 @@ to `memory_history`. Those statements now follow ordinary routing with the
 existing recall paths available. The classifier still observes `exact_fact`
 and `preference` candidates, which share the capture statuses above. Candidate
 recognition and confidence provide no write authority. Existing saved facts
-remain available to recall, including through legacy key normalization.
+remain available through conversational alias resolution and literal lookup.
 
 Successful LLM replies for detected exact facts and preferences with
 `approval_required` include a separate, application-generated note stating that

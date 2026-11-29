@@ -6,9 +6,10 @@ from unittest.mock import Mock
 
 import pytest
 
-from core import orchestrator, router
+from core import memory_recall_service, orchestrator, router
 from core.brain_request_context import get_active_request_context
 from core.brain_status_v2 import get_brain_v2_status, get_brain_v2_status_response
+from core.memory_recall_policy import STORAGE_ALIASES, MemoryConcept
 from core.route_trace import (
     begin_route_trace, get_actual_route, reset_route_trace, set_actual_route,
 )
@@ -51,13 +52,13 @@ def test_router_returns_same_string_and_invokes_handler_once(monkeypatch, comman
     assert get_actual_route() == "unknown"
 
 
-def test_exact_memory_response_unchanged(monkeypatch):
-    recall = Mock(return_value="Kelly")
-    monkeypatch.setattr(router, "recall", recall)
+def test_exact_memory_response_and_route_trace(monkeypatch):
+    read_keys = Mock(return_value={"my wife's name": "Synthetic Name"})
+    monkeypatch.setattr(memory_recall_service, "_read_keys", read_keys)
     result = orchestrator.process_request("what is my wife's name")
-    assert result.response == "Based on your saved memory, your wife's name is Kelly, Marty."
-    assert result.actual_route == "exact_memory"
-    recall.assert_called_once_with("my wife's name")
+    assert result.response == "Your wife's name is Synthetic Name."
+    assert result.actual_route == result.metadata["actual_route"] == "exact_memory"
+    read_keys.assert_called_once_with(STORAGE_ALIASES[MemoryConcept.WIFE_NAME])
 
 
 @pytest.mark.parametrize("command", ["remember that Kelly likes tea", "forget that color"])

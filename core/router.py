@@ -31,8 +31,9 @@ from skills.runtime_skill import (
     get_runtime_identity_response,
 )
 
-from core.memory import recall, get_all_memories
 from core.memory_authorization_policy import is_memory_change_command
+from core.memory_recall_policy import recognize_memory_recall
+from core.memory_recall_service import format_memory_recall, resolve_memory_recall
 
 
 _MEMORY_AUTHORIZATION_RESPONSE = (
@@ -67,87 +68,6 @@ def normalize_text_for_routing(command: str) -> str:
 
     return text
 
-
-def normalize_key(key: str) -> str:
-    key = normalize_text_for_routing(key)
-
-    if "preferred database" in key or "preference" in key or "prefer" in key:
-        return "my preferred database"
-
-    if "workplace" in key or "work" in key or "job" in key:
-        return "my workplace"
-
-    if "wife" in key:
-        return "my wife's name"
-
-    return key
-
-
-def _clean_question_key(text: str) -> str:
-    key = (
-        text.replace("what is my ", "")
-        .replace("what s my ", "")
-        .replace("who is my ", "")
-        .replace("who s my ", "")
-        .replace("where is my ", "")
-        .replace("where s my ", "")
-        .replace(" called", "")
-        .replace(" named", "")
-        .strip()
-    )
-
-    return "my " + key
-
-def _try_exact_memory_question(text: str):
-    """
-    Answer common exact-memory questions without using the LLM.
-
-    Handles first-person and third-person phrasing:
-    - what database do I prefer
-    - what database does Marty prefer
-    - what cruise ship does Marty like
-    - what is my wife's name
-    - where do I work
-    """
-
-    if "database" in text and (
-        "prefer" in text
-        or "preferred" in text
-        or "like" in text
-        or "marty" in text
-    ):
-        value = recall("my preferred database") or recall("my preference")
-        if value:
-            return f"Based on your saved memory, your preferred database is {value}, Marty."
-
-    if "ship" in text and (
-        "like" in text
-        or "favorite" in text
-        or "cruise" in text
-        or "marty" in text
-    ):
-        value = recall("my favorite ship") or recall("favorite_ship")
-        if value:
-            return f"Based on your saved memory, your favorite ship is {value}, Marty."
-
-    if "wife" in text:
-        value = recall("my wife's name")
-        if value:
-            return f"Based on your saved memory, your wife's name is {value}, Marty."
-
-    if (
-        "where do i work" in text
-        or "where does marty work" in text
-        or "who do i work for" in text
-        or "who does marty work for" in text
-        or "workplace" in text
-        or ("work" in text and ("where" in text or "who" in text or "marty" in text))
-    ):
-        value = recall("my workplace")
-        if value:
-            return f"Based on your saved memory, you work at {value}, Marty."
-
-    return None
 
 def _is_runtime_identity_request(text: str) -> bool:
     # A runtime question followed by an independent instruction
@@ -455,6 +375,11 @@ def route(command: str) -> str:
         set_actual_route("llm_fallback")
         return get_llm_response(command)
 
+    recall_request = recognize_memory_recall(command)
+    if recall_request is not None:
+        set_actual_route("exact_memory")
+        return format_memory_recall(resolve_memory_recall(recall_request))
+
     camera_response = _try_camera_role_command(text)
     if camera_response:
         set_actual_route("camera_vision")
@@ -482,10 +407,6 @@ def route(command: str) -> str:
     if _is_jarvis_goal_request(text):
         set_actual_route("runtime_status")
         return get_jarvis_goal_response()
-    exact_memory_response = _try_exact_memory_question(text)
-    if exact_memory_response:
-        set_actual_route("exact_memory")
-        return exact_memory_response        
 
     if text in ["semantic memory status", "semantic status", "pgvector status"]:
         set_actual_route("semantic_memory")
@@ -559,34 +480,6 @@ def route(command: str) -> str:
     if _is_docs_request(text):
         set_actual_route("help_docs")
         return get_docs_response()
-
-    if (
-        text.startswith("what is my ")
-        or text.startswith("what s my ")
-        or text.startswith("who is my ")
-        or text.startswith("who s my ")
-        or text.startswith("where is my ")
-        or text.startswith("where s my ")
-    ):
-        key = normalize_key(_clean_question_key(text))
-
-        value = recall(key)
-        set_actual_route("exact_memory")
-        if value:
-            return f"Your {key.replace('my ', '')} is {value}, Marty."
-
-        return f"I don't have your {key.replace('my ', '')} saved yet."
-
-    if text in ["what do you remember", "what do you remember about me"]:
-        memories = get_all_memories()
-        set_actual_route("exact_memory")
-
-        if not memories:
-            return "I don't have any long-term memories saved yet, Marty."
-
-        response = "Here's what I remember, Marty: "
-        response += "; ".join([f"{k} is {v}" for k, v in memories.items()])
-        return response
 
     if text in {
         "time",
