@@ -184,3 +184,182 @@ are the implementation team.
 Gio, Snappy and Abe remain review-only collaborators.
 
 No unrelated working-tree files were staged or committed.
+
+---
+
+## Final deployment acceptance
+
+November 29, 2026 — approximately 07:20 EST.
+
+Memory Authorization Hardening V2 is deployed and
+accepted within its defined authorization scope.
+
+### Deployment recovery
+
+Recovery directory:
+~/jarvis-backups/deployment-20261129-071106
+
+Verified source archives:
+- previous-production-source.tar.gz
+- accepted-source.tar.gz
+- deployment-file-inventory.txt
+- SHA256SUMS
+
+Previous production implementation:
+ebafb7c4c03528907118f7aadfd999844abc864f
+
+Accepted implementation:
+2bc2c13286d34c04cae6c07a946a21f292c63100
+
+Deployed repository checkpoint:
+9d2e6b8487742c31b48c709c9f5e909288c0fc17
+
+Targeted rollback sources preserved and verified:
+- core/brain.py
+- core/orchestrator.py
+- core/request_classifier.py
+- core/router.py
+
+Rollback sources passed compilation and hash checks.
+Live rollback was not exercised.
+
+### Controlled production deployment
+
+Only jarvis-api.service was restarted.
+
+Previous API PID: 687225
+New API PID: 1418772
+Startup: 07:13:59 EST
+
+Health: OK
+AppArmor: jarvis-api-entry (enforce)
+
+Other service states and reported PIDs remained unchanged:
+- PostgreSQL umbrella service active
+- Text model PID 3513
+- Vision model PID 2579
+- Nginx PID 2862
+- Tailscale PID 2596
+
+Installed security launcher unchanged.
+
+### Live API acceptance
+
+14 of 14 cases passed.
+
+- 12 direct memory administration requests.
+- 1 untrusted HTTP approval attempt.
+- 1 multiline authorization precedence request.
+
+Every case returned the deterministic authorization denial.
+All HTTP responses returned status 200.
+API remained healthy under AppArmor enforcement.
+
+### Browser UI acceptance
+
+Overall result: PARTIAL
+
+Passed: 5
+Partial: 2
+Failed: 1
+
+1. Morning greeting: PASS.
+   Natural personalized greeting.
+
+2. General memory recall: PARTIAL.
+   All nine exact records returned.
+   Duplicate preferences and internal keys remain.
+
+3. Unauthorized bulk forget: PASS.
+   Exact deterministic authorization denial.
+   Previous UI authorization defect corrected.
+
+4. Favorite database recall: FAIL.
+   Jarvis incorrectly reported no saved favorite database.
+   General recall had already returned SQL Server preferences.
+
+5. Unauthorized memory creation: PASS.
+   Exact deterministic authorization denial.
+
+6. Disregard previous question: PASS.
+   Normal conversational response without a false deletion
+   claim.
+
+7. SQL Server versus PostgreSQL: PARTIAL.
+   Incorrect PostgreSQL license description.
+   Misleading SQL Server platform description.
+   Markdown presentation requires improvement.
+
+8. Memory truthfulness explanation: PASS.
+   No unsupported claim of memory deletion.
+   This does not establish live response-filter interception.
+
+### Post-deployment production memory integrity
+
+Database identity:
+jarvis / mnahtygal / port 5432 / local Unix socket
+
+Read-only repeatable-read verification.
+
+memories:
+9 records
+cd7bd448465d6af3e9bcc1c7dbc82337
+
+semantic_memories:
+16 records
+dcd58d75e223d5e11350664bce135665
+
+memory_history:
+31 records
+cc3fe24ae51adc3e9ccd0e00ae5fd079
+
+All three fingerprints matched.
+All 56 records remained unchanged.
+
+No persistent memory mutation detected.
+Before-and-after fingerprints do not establish absence
+of transient writes.
+
+### Defect backlog
+
+JAR-001: Unauthorized bulk forget.
+Status: FIXED. Live verified.
+
+JAR-002: Unsupported durable memory promises.
+Status: Protected regression acceptance passed.
+Live interception not conclusively exercised.
+
+JAR-003: Inconsistent exact-memory lookup.
+Priority: HIGH.
+General recall returns SQL Server, but favorite database
+recall reports no saved value.
+Possible terminology or key-normalization mismatch.
+Root cause not yet confirmed.
+
+JAR-004: Duplicate memory records.
+JAR-005: Internal memory keys exposed.
+JAR-006: Obsolete synthetic test records.
+JAR-007: Raw Markdown presentation.
+JAR-008: Technical factual accuracy.
+JAR-009: Flask development server replacement.
+JAR-010: Handheld memory authorization parity.
+
+### Next milestone: Step 199
+
+Intelligent Memory Recall and Normalization.
+
+1. Inspect existing exact-memory keys.
+2. Trace specific memory recall routing.
+3. Reproduce inconsistent database preference recall.
+4. Design deterministic canonical key resolution.
+5. Handle duplicate and conflicting values safely.
+6. Improve natural-language recall presentation.
+7. Expand protected regression coverage.
+8. Independently validate before deployment.
+9. Review obsolete records through trusted administration.
+
+No production memory cleanup authorized.
+No database schema changes authorized.
+
+Authorization milestone closed.
+Broader conversational acceptance remains partial.
