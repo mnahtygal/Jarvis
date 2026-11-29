@@ -35,6 +35,7 @@ from core.execution_strategy import (
     ExecutionStrategy,
     determine_execution_strategy,
 )
+from core.memory_authorization_policy import MEMORY_CORRECTION, remove_unsupported_memory_claims
 from core.memory_decision import MemoryDecision, MemoryType, decide_memory
 from core.memory_observability import (
     begin_memory_retrieval_diagnostics,
@@ -163,6 +164,7 @@ def process_request(command: str) -> BrainResult:
     developer_result: DeveloperBridgeResult | None = None
     confirmation_ms = 0.0
     memory_retrieval_diagnostics = None
+    memory_claim_corrected = False
 
     try:
         if classification.intent is RequestIntent.DEVELOPER:
@@ -193,7 +195,11 @@ def process_request(command: str) -> BrainResult:
             response = developer_result.response
         else:
             response = route(normalized_command)
+            if get_actual_route() == "llm_fallback" and isinstance(response, str):
+                response, memory_claim_corrected = remove_unsupported_memory_claims(response)
             response = _enforce_conversational_approval_truthfulness(response)
+            if memory_claim_corrected:
+                response = f"{response}\n\n{MEMORY_CORRECTION}" if response else MEMORY_CORRECTION
         actual_route = get_actual_route()
         with suppress(Exception):
             snapshot = get_memory_retrieval_diagnostics()
@@ -261,6 +267,7 @@ def process_request(command: str) -> BrainResult:
         persistence_result = memory_capture_result(memory_decision)
     if (
         actual_route == "llm_fallback"
+        and not memory_claim_corrected
         and persistence_result.status == "approval_required"
         and memory_decision.memory_type in {MemoryType.EXACT_FACT, MemoryType.PREFERENCE}
     ):

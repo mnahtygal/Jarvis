@@ -32,19 +32,13 @@ from skills.runtime_skill import (
 )
 
 from core.memory import recall, get_all_memories
+from core.memory_authorization_policy import is_memory_change_command
 
 
 _MEMORY_AUTHORIZATION_RESPONSE = (
     "Long-term memory changes require trusted authorization. "
     "I haven't changed your saved memory."
 )
-
-
-def is_memory_change_command(text: str) -> bool:
-    """Recognize legacy command forms in normalized routing text, even if incomplete."""
-    return (text + " ").startswith(
-        ("remember ", "note ", "save ", "update my ", "forget that ")
-    )
 
 
 def normalize_text_for_routing(command: str) -> str:
@@ -445,6 +439,10 @@ def route(command: str) -> str:
     if not text:
         return "I didn't hear anything, Marty."
 
+    if is_memory_change_command(command):
+        set_actual_route("memory_authorization_required")
+        return _MEMORY_AUTHORIZATION_RESPONSE
+
     # Large or structured requests are agent/LLM work, not narrow
     # keyword commands. Bypass deterministic shortcut routes so words
     # embedded inside project specs, logs, code, etc. cannot hijack them.
@@ -456,10 +454,6 @@ def route(command: str) -> str:
         print("[BRAIN] Complex request detected; routing directly to LLM...")
         set_actual_route("llm_fallback")
         return get_llm_response(command)
-
-    if is_memory_change_command(text):
-        set_actual_route("memory_authorization_required")
-        return _MEMORY_AUTHORIZATION_RESPONSE
 
     camera_response = _try_camera_role_command(text)
     if camera_response:

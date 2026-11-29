@@ -91,19 +91,27 @@ def test_preference_cannot_overwrite_saved_database_preference(monkeypatch, stor
     assert params == ("my preferred database",)
 
 
-@pytest.mark.parametrize("answer", [
-    "I'll remember that! A dictionary stores key-value pairs and allows lookup by key.",
-    "I saved that to long-term memory. A dictionary maps keys to values.",
-    "I didn't save that to memory. A dictionary maps keys to values.",
-    'For example, "I saved that to memory" is a sentence with a direct object.',
-    "Avoid saying `I'll remember that` when explaining what a dictionary does.",
+@pytest.mark.parametrize(("answer", "retained"), [
+    ("I'll remember that! A dictionary stores key-value pairs and allows lookup by key.",
+     "A dictionary stores key-value pairs and allows lookup by key."),
+    ("I saved that to long-term memory. A dictionary maps keys to values.",
+     "A dictionary maps keys to values."),
+    ("I didn't save that to memory. A dictionary maps keys to values.", None),
+    ('For example, "I saved that to memory" is a sentence with a direct object.', None),
+    ("Avoid saying `I'll remember that` when explaining what a dictionary does.", None),
 ])
-def test_retention_note_preserves_model_answer(monkeypatch, storage, answer):
+def test_retention_policy_preserves_supported_text(monkeypatch, storage, answer, retained):
     command = "I prefer Python, and explain how a dictionary works."
     model = Mock(return_value=answer)
     monkeypatch.setattr(llm_skill, "ask_local_llm", model)
     result = orchestrator.process_request(command)
-    assert result.response == f"{answer}\n\n{RETENTION_NOTE}"
+    if retained is None:
+        assert result.response == f"{answer}\n\n{RETENTION_NOTE}"
+    else:
+        assert result.response == (
+            f"{retained}\n\nMemory status: This turn did not change saved memory "
+            "or set a persistent restriction on future memory use."
+        )
     model.assert_called_once_with(command)
     assert result.evaluation.success
     assert result.memory_persistence_status == "approval_required"

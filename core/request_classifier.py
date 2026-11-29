@@ -7,7 +7,8 @@ from enum import Enum
 import time
 
 from core.developer_bridge import DeveloperRequest, classify_developer_request
-from core.router import is_memory_change_command, normalize_text_for_routing
+from core.memory_authorization_policy import is_memory_change_command
+from core.router import normalize_text_for_routing
 
 
 class RequestIntent(str, Enum):
@@ -137,7 +138,7 @@ def classify_request(command: str) -> RequestClassification:
         raise TypeError("command must be a string")
 
     text = normalize_text_for_routing(command)
-    memory_change = is_memory_change_command(text)
+    memory_change = is_memory_change_command(command)
     recognition_started = time.perf_counter()
     developer_request = None if memory_change else classify_developer_request(command)
     developer_recognition_ms = (

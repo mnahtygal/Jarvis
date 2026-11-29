@@ -177,20 +177,25 @@ remain available to recall, including through legacy key normalization.
 
 Successful LLM replies for detected exact facts and preferences with
 `approval_required` include a separate, application-generated note stating that
-the turn did not save or update long-term memory. The reply text stays intact,
-including negations, quotes, and explanations. The application evaluates the
-reply before appending the note. This clarification depends on heuristic
-candidate classification, so some ordinary statements receive no note.
-The model can still produce misleading wording. The note reports the actual
-result for the turn and applies equally to replies without a save claim.
+the turn did not save or update long-term memory. This clarification depends
+on heuristic candidate classification. Separately, the orchestrator removes
+recognized claims about durable memory changes, authorization, or future
+memory-use restrictions from conversational LLM replies. The rules cover
+common introductions, coordinated clauses with explicit subjects, and passive
+claims naming the user's saved memory. When the rules remove a claim, they
+retain recognized adjacent clauses and append a fixed correction. Replies
+with no detected claim keep their original wording. The rules skip quoted
+examples and code, and recognize common negated completion claims, conditions,
+and temporary conversational scope. The bounded English grammar can miss other
+phrasings or lose adjacent wording when clauses share an implicit subject.
+Developer Agent output and the separate handheld conversation path remain
+outside this policy.
 
-Future exact-memory approval needs a trusted review surface that shows the
-normalized key, proposed value, and any existing value before an operator
-authorizes an overwrite. The local memory console and approved persistence
-adapter support project notes only. Conversation history still records ordinary
-user and assistant turns, and the existing heard-command log can contain the
-original input. Capture status applies to durable memory writes separately from
-conversation retention.
+The trusted exact-memory console displays the normalized key and both values
+before an operator authorizes an overwrite. The project-note console is
+separate. Conversation history still records ordinary user and assistant
+turns, and the heard-command log can contain the original input. Capture
+status describes durable memory writes separately from conversation retention.
 
 ### Explicit memory command authorization
 
@@ -198,16 +203,26 @@ Chat and voice cannot directly insert, overwrite, update, or delete durable
 exact or semantic memories. Leading whole-word `remember` (including
 `remember this` and `remember that`), `note` (including `note that`),
 `save` (including `save this`), `update my`, and `forget that` forms
-receive a fixed authorization response. Incomplete forms receive the same
-response. Leading command-like prose can also match this syntax.
+receive a fixed authorization response, including incomplete legacy forms.
+The shared recognizer also matches leading polite requests, Jarvis addresses,
+and direct requests to forget a personal fact, delete, clear or wipe saved
+memory, erase information Jarvis has stored about the user, or stop remembering
+it. The rules recognize specific forms from the start of the request. Quoted
+or fenced examples follow normal routing, as do technical instructions such as
+`note the following code example`. Known technical targets such as memory caches,
+buffers, files and allocations also follow normal routing. The legacy `save`
+and `update my` forms recognize explicit memory destinations even with file or
+script targets. Requests to disregard a previous question or instruction
+follow normal routing unless they specify a durable memory source. Normal
+routing grants no authority to run a technical operation and provides no
+guarantee that previous turns were removed. Other command-like prose can still
+be ambiguous.
 
-Leading memory commands take precedence over Developer Agent heuristics.
-The router handles them before keyword-based recall and other narrow shortcuts,
-so terms such as `database`, `wife`, `workplace`, and `ship` leave the
-authorization response in place. The existing multiline and
-large-request fallback runs first. Model responses from that path have no
-mutation authority. HTTP metadata, origin, prior turns, and Developer Agent
-approvals cannot authorize a memory change.
+Recognized direct memory commands take precedence over Developer Agent
+heuristics, the multiline and 500-character fallbacks, and recall shortcuts.
+Model responses have no mutation authority. HTTP metadata, origin, prior
+turns, and Developer Agent approvals cannot authorize a memory change.
+This policy does not implement bulk erasure or persistent memory opt-out.
 
 A blocked command uses route `memory_authorization_required` and decision
 `explicit_memory_command` with `should_store=false`, including deletion
@@ -216,9 +231,9 @@ requests. `approval_required` describes the boundary. The result reports
 The status contains no candidate text. The existing HTTP `heard` field, input
 logs, conversation history, and session state keep their existing behavior.
 
-Conversational save, update, and forget are unavailable until an authorized
-workflow exists. The trusted local console can approve new project notes
-only. The router has no durable-memory mutation calls. Trusted in-process
+Conversational save, update, and forget remain unavailable. Durable changes
+use their separate trusted terminal workflows. The router has no durable
+memory mutation calls. Trusted in-process
 Python callers, standalone administrative or migration utilities, and direct
 database access are outside this application boundary. The underlying SQL and
 database privileges retain their existing behavior.
